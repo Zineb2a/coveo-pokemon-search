@@ -26,6 +26,25 @@ interface PassageResponseItem {
   };
 }
 
+/**
+ * Passages come back as raw page text, markdown tables included
+ * (pipes, separator rows, [text](/url) links). Clean that up for display.
+ */
+export function cleanPassageText(text: string): string {
+  return text
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/(^|\s)#{1,6}\s/g, '$1')
+    .split('\n')
+    .filter((line) => !/^[\s|:-]+$/.test(line))
+    .join(' ')
+    .replace(/\s*\|\s*/g, ' · ')
+    .replace(/(\s*·\s*){2,}/g, ' · ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export async function retrievePassages(
   query: string,
   maxPassages = 6,
@@ -60,7 +79,7 @@ export async function retrievePassages(
   }
   const data = (await res.json()) as {items?: PassageResponseItem[]};
   return (data.items ?? []).map((item) => ({
-    text: item.text,
+    text: cleanPassageText(item.text),
     relevanceScore: item.relevanceScore,
     title: item.document?.title,
     clickableUri: item.document?.clickableUri,
