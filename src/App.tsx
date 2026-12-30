@@ -116,6 +116,7 @@ function formatAnswer(text: string): string {
 
 function GeneratedAnswerPanel() {
   const state = useControllerState(generatedAnswer);
+  const [expanded, setExpanded] = useState(false);
   if (!state.answer && !state.isLoading) return null;
   return (
     <section className="rga" aria-live="polite">
@@ -123,10 +124,22 @@ function GeneratedAnswerPanel() {
       {state.isLoading && !state.answer ? (
         <p>Generating…</p>
       ) : (
-        <div className="rga-body">
-          <ReactMarkdown>{formatAnswer(state.answer ?? '')}</ReactMarkdown>
-          {state.isStreaming && <span className="cursor" aria-hidden="true" />}
-        </div>
+        <>
+          <div className={expanded ? 'rga-body' : 'rga-body collapsed'}>
+            <ReactMarkdown>{formatAnswer(state.answer ?? '')}</ReactMarkdown>
+            {state.isStreaming && <span className="cursor" aria-hidden="true" />}
+            {!expanded && !state.isStreaming && <div className="rga-fade" />}
+          </div>
+          {!state.isStreaming && (
+            <button
+              type="button"
+              className="rga-toggle"
+              onClick={() => setExpanded((v) => !v)}
+            >
+              {expanded ? 'See less' : 'See more'}
+            </button>
+          )}
+        </>
       )}
       {!state.isStreaming && state.citations.length > 0 && (
         <ul className="citations">
@@ -153,6 +166,25 @@ interface PokemonFields {
   descriptionMore?: string;
 }
 
+/**
+ * The description fields are scraped from the pages' intro paragraphs and
+ * can arrive with the paragraphs' inner HTML tags still attached; strip
+ * them and normalize entities/whitespace for display.
+ */
+function cleanText(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = value
+    .replace(/<[^>]*>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text || undefined;
+}
+
 /** Read the custom Pokémon fields off a result's raw data. */
 function pokemonFields(result: Result): PokemonFields {
   const raw = result.raw as Record<string, unknown>;
@@ -174,8 +206,8 @@ function pokemonFields(result: Result): PokemonFields {
     generation: raw.pokemon_generation as string | undefined,
     image: raw.pokemon_image as string | undefined,
     number: raw.pokemon_number as number | undefined,
-    description: raw.pokemon_description as string | undefined,
-    descriptionMore: raw.pokemon_description_more as string | undefined,
+    description: cleanText(raw.pokemon_description),
+    descriptionMore: cleanText(raw.pokemon_description_more),
   };
 }
 

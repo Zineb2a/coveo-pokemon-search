@@ -50,6 +50,10 @@ main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 64px; }
 .rga-body ul { margin: 4px 0 12px; padding-left: 20px; line-height: 1.5; }
 .rga-body li { margin: 2px 0; }
 .rga-body strong { color: #312e81; }
+.rga-body.collapsed { max-height: 185px; overflow: hidden; position: relative; }
+.rga-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 70px; background: linear-gradient(to bottom, rgba(238, 242, 255, 0), #eef2ff); pointer-events: none; }
+.rga-toggle { margin-top: 10px; background: none; border: none; padding: 0; color: #4338ca; font-weight: 600; font-size: 0.9rem; cursor: pointer; }
+.rga-toggle:hover { text-decoration: underline; }
 .citations { margin: 12px 0 0; padding-left: 18px; font-size: 0.9rem; }
 .cursor::after { content: '▍'; animation: blink 1s steps(1) infinite; color: #4338ca; }
 @keyframes blink { 50% { opacity: 0; } }
