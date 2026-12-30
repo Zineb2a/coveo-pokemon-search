@@ -1,0 +1,330 @@
+import {useEffect, useState} from 'react';
+import type {Facet, Result} from '@coveo/headless';
+import {
+  engine,
+  generatedAnswer,
+  generationFacet,
+  isConfigured,
+  pager,
+  querySummary,
+  resultList,
+  searchBox,
+  typeFacet,
+} from './engine';
+
+/** Subscribe a React component to a Headless controller's state. */
+function useControllerState<T extends {state: unknown; subscribe: (cb: () => void) => () => void}>(
+  controller: T,
+): T['state'] {
+  const [, setTick] = useState(0);
+  useEffect(
+    () => controller.subscribe(() => setTick((t) => t + 1)),
+    [controller],
+  );
+  return controller.state;
+}
+
+const TYPE_COLORS: Record<string, string> = {
+  Normal: '#a8a77a', Fire: '#ee8130', Water: '#6390f0', Electric: '#f7d02c',
+  Grass: '#7ac74c', Ice: '#96d9d6', Fighting: '#c22e28', Poison: '#a33ea1',
+  Ground: '#e2bf65', Flying: '#a98ff3', Psychic: '#f95587', Bug: '#a6b91a',
+  Rock: '#b6a136', Ghost: '#735797', Dragon: '#6f35fc', Dark: '#705746',
+  Steel: '#b7b7ce', Fairy: '#d685ad',
+};
+
+function SearchBox() {
+  const state = useControllerState(searchBox);
+  const [focused, setFocused] = useState(false);
+  return (
+    <form
+      className="searchbox"
+      onSubmit={(e) => {
+        e.preventDefault();
+        searchBox.submit();
+      }}
+    >
+      <input
+        value={state.value}
+        placeholder="Search 1,025 Pokémon, or ask a question…"
+        onChange={(e) => searchBox.updateText(e.target.value)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setTimeout(() => setFocused(false), 150)}
+        aria-label="Search Pokémon"
+      />
+      <button type="submit">Search</button>
+      {focused && state.suggestions.length > 0 && (
+        <ul className="suggestions">
+          {state.suggestions.map((s) => (
+            <li key={s.rawValue}>
+              <button type="button" onClick={() => searchBox.selectSuggestion(s.rawValue)}>
+                {s.rawValue}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </form>
+  );
+}
+
+function FacetPanel({title, facet}: {title: string; facet: Facet}) {
+  const state = useControllerState(facet);
+  if (state.values.length === 0) return null;
+  return (
+    <section className="facet">
+      <header>
+        <h2>{title}</h2>
+        {state.hasActiveValues && (
+          <button type="button" onClick={() => facet.deselectAll()}>
+            Clear
+          </button>
+        )}
+      </header>
+      <ul>
+        {state.values.map((v) => (
+          <li key={v.value}>
+            <label>
+              <input
+                type="checkbox"
+                checked={v.state === 'selected'}
+                onChange={() => facet.toggleSelect(v)}
+              />
+              <span>{v.value}</span>
+              <span className="count">{v.numberOfResults.toLocaleString()}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function GeneratedAnswerPanel() {
+  const state = useControllerState(generatedAnswer);
+  if (!state.answer && !state.isLoading) return null;
+  return (
+    <section className="rga" aria-live="polite">
+      <h2>Generated answer</h2>
+      {state.isLoading && !state.answer ? (
+        <p>Generating…</p>
+      ) : (
+        <p>
+          {state.answer}
+          {state.isStreaming && <span className="cursor" aria-hidden="true" />}
+        </p>
+      )}
+      {!state.isStreaming && state.citations.length > 0 && (
+        <ul className="citations">
+          {state.citations.map((c) => (
+            <li key={c.id}>
+              <a href={c.uri} target="_blank" rel="noreferrer">
+                {c.title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+interface PokemonFields {
+  name: string;
+  types: string[];
+  generation?: string;
+  image?: string;
+  number?: number;
+}
+
+/** Read the custom Pokémon fields off a result's raw data. */
+function pokemonFields(result: Result): PokemonFields {
+  const raw = result.raw as Record<string, unknown>;
+  const rawType = raw.pokemon_type as string | string[] | undefined;
+  // pokemon_type is multi-value: Headless returns an array, but a plain
+  // string would be ";" separated, so handle both.
+  const types = Array.isArray(rawType)
+    ? rawType
+    : rawType
+      ? rawType.split(';').map((t) => t.trim()).filter(Boolean)
+      : [];
+  return {
+    name: result.title
+      .replace(/\s*Pokédex:.*$/i, '')
+      .replace(/\s*\|\s*Pokémon Database\s*$/i, '')
+      .replace(/\s*\(Pokémon\)\s*$/i, '')
+      .trim(),
+    types,
+    generation: raw.pokemon_generation as string | undefined,
+    image: raw.pokemon_image as string | undefined,
+    number: raw.pokemon_number as number | undefined,
+  };
+}
+
+function TypeBadges({types, generation}: {types: string[]; generation?: string}) {
+  return (
+    <div className="badges">
+      {types.map((t) => (
+        <span
+          key={t}
+          className="badge"
+          style={{background: TYPE_COLORS[t] ?? '#888'}}
+        >
+          {t}
+        </span>
+      ))}
+      {generation && <span className="badge generation">{generation}</span>}
+    </div>
+  );
+}
+
+function PokemonCard({
+  result,
+  onSelect,
+}: {
+  result: Result;
+  onSelect: (result: Result) => void;
+}) {
+  const {name, types, generation, image, number} = pokemonFields(result);
+  return (
+    <article
+      className="card clickable"
+      onClick={() => onSelect(result)}
+      title={`View details for ${name}`}
+    >
+      {image && <img src={image} alt={name} loading="lazy" />}
+      <div className="card-body">
+        <h3>
+          <span>{name}</span>
+          {number !== undefined && (
+            <span className="number">#{String(number).padStart(4, '0')}</span>
+          )}
+        </h3>
+        <TypeBadges types={types} generation={generation} />
+        {result.excerpt && <p className="excerpt">{result.excerpt}</p>}
+      </div>
+    </article>
+  );
+}
+
+function PokemonDetail({
+  result,
+  onBack,
+}: {
+  result: Result;
+  onBack: () => void;
+}) {
+  const {name, types, generation, image, number} = pokemonFields(result);
+  return (
+    <section className="detail">
+      <button type="button" className="back" onClick={onBack}>
+        ← Back to results
+      </button>
+      <div className="detail-card">
+        {image && <img src={image} alt={name} />}
+        <div className="detail-body">
+          <h2>
+            {name}
+            {number !== undefined && (
+              <span className="number">#{String(number).padStart(4, '0')}</span>
+            )}
+          </h2>
+          <TypeBadges types={types} generation={generation} />
+          {result.excerpt && <p className="excerpt">{result.excerpt}</p>}
+          <a
+            className="source-link"
+            href={result.clickUri || result.uri}
+            target="_blank"
+            rel="noreferrer"
+          >
+            View on Pokémon Database
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default function App() {
+  const summary = useControllerState(querySummary);
+  const results = useControllerState(resultList);
+  const pagerState = useControllerState(pager);
+  const [selected, setSelected] = useState<Result | null>(null);
+
+  useEffect(() => {
+    if (isConfigured) engine.executeFirstSearch();
+  }, []);
+
+  return (
+    <main>
+      <header className="hero">
+        <h1>Pokémon Search</h1>
+        <p>1,025 Pokémon from pokemondb.net, indexed and searched with Coveo Headless.</p>
+        <SearchBox />
+        {!isConfigured && (
+          <p className="config-warning">
+            Add <code>VITE_COVEO_ACCESS_TOKEN</code> to <code>.env.local</code>{' '}
+            (search-only API key from the Coveo Console) and restart{' '}
+            <code>npm run dev</code>.
+          </p>
+        )}
+      </header>
+
+      {selected ? (
+        <PokemonDetail result={selected} onBack={() => setSelected(null)} />
+      ) : (
+      <div className="layout">
+        <aside>
+          <FacetPanel title="Type" facet={typeFacet} />
+          <FacetPanel title="Generation" facet={generationFacet} />
+        </aside>
+
+        <section className="results">
+          <GeneratedAnswerPanel />
+          <p className="summary">
+            {summary.hasResults
+              ? `${summary.total.toLocaleString()} result${summary.total === 1 ? '' : 's'}` +
+                (summary.query ? ` for “${summary.query}”` : '')
+              : summary.hasQuery
+                ? `No results for “${summary.query}”. Try a type or generation filter instead.`
+                : ''}
+          </p>
+          <div className="grid">
+            {results.results.map((r) => (
+              <PokemonCard key={r.uniqueId} result={r} onSelect={setSelected} />
+            ))}
+          </div>
+          {pagerState.maxPage > 1 && (
+            <nav className="pager" aria-label="Pagination">
+              <button
+                type="button"
+                disabled={!pagerState.hasPreviousPage}
+                onClick={() => pager.previousPage()}
+              >
+                Previous
+              </button>
+              {pagerState.currentPages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-current={p === pagerState.currentPage ? 'page' : undefined}
+                  className={p === pagerState.currentPage ? 'current' : ''}
+                  onClick={() => pager.selectPage(p)}
+                >
+                  {p}
+                </button>
+              ))}
+              <button
+                type="button"
+                disabled={!pagerState.hasNextPage}
+                onClick={() => pager.nextPage()}
+              >
+                Next
+              </button>
+            </nav>
+          )}
+        </section>
+      </div>
+      )}
+    </main>
+  );
+}
