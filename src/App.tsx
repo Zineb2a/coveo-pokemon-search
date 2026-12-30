@@ -164,6 +164,17 @@ interface PokemonFields {
   number?: number;
   description?: string;
   descriptionMore?: string;
+  species?: string;
+  height?: string;
+  weight?: string;
+  abilities?: string;
+}
+
+/** First `count` sentences of a text, for the compact card excerpt. */
+function firstSentences(text: string, count: number): string {
+  const sentences = text.match(/[^.!?]+[.!?]+(?:["'”’])?\s*/g);
+  if (!sentences) return text;
+  return sentences.slice(0, count).join('').trim();
 }
 
 /**
@@ -208,6 +219,10 @@ function pokemonFields(result: Result): PokemonFields {
     number: raw.pokemon_number as number | undefined,
     description: cleanText(raw.pokemon_description),
     descriptionMore: cleanText(raw.pokemon_description_more),
+    species: cleanText(raw.pokemon_species),
+    height: cleanText(raw.pokemon_height),
+    weight: cleanText(raw.pokemon_weight),
+    abilities: cleanText(raw.pokemon_abilities),
   };
 }
 
@@ -237,7 +252,8 @@ function PokemonCard({
 }) {
   const {name, types, generation, image, number, description, descriptionMore} =
     pokemonFields(result);
-  const cardText = [description, descriptionMore].filter(Boolean).join(' ');
+  const fullText = [description, descriptionMore].filter(Boolean).join(' ');
+  const cardText = fullText ? firstSentences(fullText, 2) : '';
   return (
     <article
       className="card clickable"
@@ -256,7 +272,9 @@ function PokemonCard({
         {cardText ? (
           <p className="excerpt">{cardText}</p>
         ) : (
-          result.excerpt && <p className="excerpt">{result.excerpt}</p>
+          result.excerpt && (
+            <p className="excerpt">{firstSentences(result.excerpt, 2)}</p>
+          )
         )}
       </div>
     </article>
@@ -270,8 +288,30 @@ function PokemonDetail({
   result: Result;
   onBack: () => void;
 }) {
-  const {name, types, generation, image, number, description, descriptionMore} =
-    pokemonFields(result);
+  const {
+    name,
+    types,
+    generation,
+    image,
+    number,
+    description,
+    descriptionMore,
+    species,
+    height,
+    weight,
+    abilities,
+  } = pokemonFields(result);
+  const specs: Array<[string, string]> = [
+    ...(number !== undefined
+      ? [['National №', `#${String(number).padStart(4, '0')}`] as [string, string]]
+      : []),
+    ...(types.length ? [['Type', types.join(' / ')] as [string, string]] : []),
+    ...(species ? [['Species', species] as [string, string]] : []),
+    ...(generation ? [['Generation', generation] as [string, string]] : []),
+    ...(height ? [['Height', height] as [string, string]] : []),
+    ...(weight ? [['Weight', weight] as [string, string]] : []),
+    ...(abilities ? [['Abilities', abilities] as [string, string]] : []),
+  ];
   return (
     <section className="detail">
       <button type="button" className="back" onClick={onBack}>
@@ -294,6 +334,19 @@ function PokemonDetail({
             </>
           ) : (
             result.excerpt && <p className="excerpt">{result.excerpt}</p>
+          )}
+          {specs.length > 0 && (
+            <>
+              <h3 className="specs-title">Pokédex data</h3>
+              <dl className="specs">
+                {specs.map(([label, value]) => (
+                  <div key={label} className="spec">
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </>
           )}
           <a
             className="source-link"

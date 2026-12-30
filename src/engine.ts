@@ -41,6 +41,10 @@ export const resultList = buildResultList(engine, {
       'pokemon_number',
       'pokemon_description',
       'pokemon_description_more',
+      'pokemon_species',
+      'pokemon_height',
+      'pokemon_weight',
+      'pokemon_abilities',
     ],
   },
 });
