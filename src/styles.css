@@ -173,4 +173,15 @@ main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 64px; }
   .facet .count { margin-left: 6px; }
   .facet li.selected label { background: #4f46e5; border-color: #4f46e5; color: #fff; }
   .facet li.selected .count { color: #c7d2fe; }
+  /* Compare view on phones: keep the two sides next to each other but
+     compact, and give the stat bars room by shrinking label/value cols. */
+  .compare-bar { flex-wrap: wrap; justify-content: center; text-align: center; border-radius: 18px; padding: 10px 12px; }
+  .compare-head { gap: 10px; }
+  .compare-side { padding: 12px 8px; border-radius: 14px; }
+  .compare-side img { height: 105px; }
+  .compare-name { font-size: 1.05rem; }
+  .compare-verdict { font-size: 0.95rem; padding: 10px 12px; }
+  .compare-stats { padding: 14px; border-radius: 14px; }
+  .stat-row { grid-template-columns: 58px 1fr 38px; gap: 8px; font-size: 0.85rem; }
+  .stats.with-other .stat-row { grid-template-columns: 52px 1fr 32px 32px; gap: 7px; font-size: 0.85rem; }
 }
