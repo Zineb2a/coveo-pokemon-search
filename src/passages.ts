@@ -45,6 +45,22 @@ export function cleanPassageText(text: string): string {
     .trim();
 }
 
+/**
+ * Passages are machine-oriented chunks: alongside real prose (the Pokedex
+ * entries) they carry flattened table data (stat blocks, breeding info)
+ * that reads as gibberish. Keep the sentence-like prose so the panel stays
+ * readable; fall back to the cleaned text when a passage has no prose.
+ */
+export function readablePassage(text: string): string {
+  const cleaned = cleanPassageText(text);
+  const sentences = cleaned.match(/[^.!?]+[.!?]+["'”’]?\s*/g) ?? [];
+  const prose = sentences
+    .map((s) => s.trim())
+    .filter((s) => s.split(/\s+/).length >= 4 && /[a-z]{3,}/.test(s))
+    .join(' ');
+  return prose.length >= 60 ? prose : cleaned;
+}
+
 export async function retrievePassages(
   query: string,
   maxPassages = 6,
@@ -79,7 +95,7 @@ export async function retrievePassages(
   }
   const data = (await res.json()) as {items?: PassageResponseItem[]};
   return (data.items ?? []).map((item) => ({
-    text: cleanPassageText(item.text),
+    text: readablePassage(item.text),
     relevanceScore: item.relevanceScore,
     title: item.document?.title,
     clickableUri: item.document?.clickableUri,
