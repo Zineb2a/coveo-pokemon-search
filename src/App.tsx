@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import ReactMarkdown from 'react-markdown';
 import type {Facet, Result} from '@coveo/headless';
 import {
   engine,
@@ -99,6 +100,20 @@ function FacetPanel({title, facet}: {title: string; facet: Facet}) {
   );
 }
 
+/**
+ * RGA answers arrive as one long markdown string with inline section
+ * headers (**Base Stats:** - HP: 30 - Attack: 56 ...). Break the sections
+ * into paragraphs and the inline " - " runs into real lists so the
+ * markdown renderer can present the answer readably.
+ */
+function formatAnswer(text: string): string {
+  return text
+    .replace(/\s+(\*\*[^*]+:\*\*)/g, '\n\n$1')
+    .replace(/:\*\* - /g, ':**\n- ')
+    .replace(/ - (?=[A-Z0-9])/g, '\n- ')
+    .trim();
+}
+
 function GeneratedAnswerPanel() {
   const state = useControllerState(generatedAnswer);
   if (!state.answer && !state.isLoading) return null;
@@ -108,10 +123,10 @@ function GeneratedAnswerPanel() {
       {state.isLoading && !state.answer ? (
         <p>Generating…</p>
       ) : (
-        <p>
-          {state.answer}
+        <div className="rga-body">
+          <ReactMarkdown>{formatAnswer(state.answer ?? '')}</ReactMarkdown>
           {state.isStreaming && <span className="cursor" aria-hidden="true" />}
-        </p>
+        </div>
       )}
       {!state.isStreaming && state.citations.length > 0 && (
         <ul className="citations">
@@ -134,6 +149,7 @@ interface PokemonFields {
   generation?: string;
   image?: string;
   number?: number;
+  description?: string;
 }
 
 /** Read the custom Pokémon fields off a result's raw data. */
@@ -157,6 +173,7 @@ function pokemonFields(result: Result): PokemonFields {
     generation: raw.pokemon_generation as string | undefined,
     image: raw.pokemon_image as string | undefined,
     number: raw.pokemon_number as number | undefined,
+    description: raw.pokemon_description as string | undefined,
   };
 }
 
@@ -184,7 +201,7 @@ function PokemonCard({
   result: Result;
   onSelect: (result: Result) => void;
 }) {
-  const {name, types, generation, image, number} = pokemonFields(result);
+  const {name, types, generation, image, number, description} = pokemonFields(result);
   return (
     <article
       className="card clickable"
@@ -200,7 +217,11 @@ function PokemonCard({
           )}
         </h3>
         <TypeBadges types={types} generation={generation} />
-        {result.excerpt && <p className="excerpt">{result.excerpt}</p>}
+        {description ? (
+          <p className="excerpt">{description}</p>
+        ) : (
+          result.excerpt && <p className="excerpt">{result.excerpt}</p>
+        )}
       </div>
     </article>
   );
@@ -213,7 +234,7 @@ function PokemonDetail({
   result: Result;
   onBack: () => void;
 }) {
-  const {name, types, generation, image, number} = pokemonFields(result);
+  const {name, types, generation, image, number, description} = pokemonFields(result);
   return (
     <section className="detail">
       <button type="button" className="back" onClick={onBack}>
@@ -229,7 +250,11 @@ function PokemonDetail({
             )}
           </h2>
           <TypeBadges types={types} generation={generation} />
-          {result.excerpt && <p className="excerpt">{result.excerpt}</p>}
+          {description ? (
+          <p className="excerpt">{description}</p>
+        ) : (
+          result.excerpt && <p className="excerpt">{result.excerpt}</p>
+        )}
           <a
             className="source-link"
             href={result.clickUri || result.uri}

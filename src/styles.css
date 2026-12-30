@@ -45,7 +45,11 @@ main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 64px; }
 .facet .count { margin-left: auto; color: #8a8fa3; font-size: 0.85rem; }
 .rga { background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 16px; padding: 18px 20px; margin-bottom: 18px; }
 .rga h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 8px; color: #4338ca; }
-.rga p { margin: 0; line-height: 1.55; }
+.rga p { margin: 0 0 10px; line-height: 1.55; }
+.rga-body > :last-child { margin-bottom: 0; }
+.rga-body ul { margin: 4px 0 12px; padding-left: 20px; line-height: 1.5; }
+.rga-body li { margin: 2px 0; }
+.rga-body strong { color: #312e81; }
 .citations { margin: 12px 0 0; padding-left: 18px; font-size: 0.9rem; }
 .cursor::after { content: '▍'; animation: blink 1s steps(1) infinite; color: #4338ca; }
 @keyframes blink { 50% { opacity: 0; } }

@@ -39,6 +39,7 @@ export const resultList = buildResultList(engine, {
       'pokemon_generation',
       'pokemon_image',
       'pokemon_number',
+      'pokemon_description',
     ],
   },
 });
