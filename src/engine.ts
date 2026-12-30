@@ -85,22 +85,27 @@ export const generationFacet = buildFacet(engine, {
   },
 });
 
-// The stat fields are being added to the index (Dec 30). Until they exist
-// as facet-enabled fields, requesting the numeric facet makes every
-// search fail with a 400, so the controller is only built once the
-// fields are live. Flip to true after verifying pokemon_total in the API.
-export const HAS_STAT_FIELDS = false;
+// Stat fields went live in the index on Dec 30 (verified via the API:
+// Charizard total 534, Mewtwo 680, Arceus 720 on top when sorted).
+export const HAS_STAT_FIELDS = true;
 
-export const totalFacet = HAS_STAT_FIELDS
-  ? buildNumericFacet(engine, {
-      options: {
-        field: 'pokemon_total',
-        facetId: 'pokemon_total',
-        generateAutomaticRanges: true,
-        numberOfValues: 8,
-      },
-    })
-  : null;
+// Manual ranges: generateAutomaticRanges needs the field configured as a
+// range facet in the index and otherwise fails every search with a 400;
+// fixed buckets also read better ("600+" is the legendary tier).
+export const totalFacet = buildNumericFacet(engine, {
+  options: {
+    field: 'pokemon_total',
+    facetId: 'pokemon_total',
+    generateAutomaticRanges: false,
+    currentValues: [
+      {start: 0, end: 300, endInclusive: false, state: 'idle'},
+      {start: 300, end: 400, endInclusive: false, state: 'idle'},
+      {start: 400, end: 500, endInclusive: false, state: 'idle'},
+      {start: 500, end: 600, endInclusive: false, state: 'idle'},
+      {start: 600, end: 1000, endInclusive: true, state: 'idle'},
+    ],
+  },
+});
 
 export const sort = buildSort(engine);
 
