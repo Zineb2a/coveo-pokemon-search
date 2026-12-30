@@ -12,6 +12,16 @@ import {
   searchBox,
   typeFacet,
 } from './engine';
+import {retrievePassages, type Passage} from './passages';
+
+/** Strip the pokemondb.net page-title suffixes for display. */
+function cleanName(title: string): string {
+  return title
+    .replace(/\s*Pokédex:.*$/i, '')
+    .replace(/\s*\|\s*Pokémon Database.*$/i, '')
+    .replace(/\s*\(Pokémon\)\s*$/i, '')
+    .trim();
+}
 
 /** Subscribe a React component to a Headless controller's state. */
 function useControllerState<T extends {state: unknown; subscribe: (cb: () => void) => () => void}>(
@@ -198,6 +208,42 @@ function cleanText(value: unknown): string | undefined {
   return text || undefined;
 }
 
+/**
+ * Abilities are scraped as one concatenated string ("1. Fluffy2. KlutzCute
+ * Charm (hidden ability)") because the page lists them as numbered items.
+ * Split them back into readable entries; once the field is multi-value in
+ * the index, the raw value arrives as an array instead.
+ */
+function parseAbilities(value: unknown): string | undefined {
+  if (Array.isArray(value)) {
+    const list = value
+      .map((v) => cleanText(v))
+      .filter((v): v is string => Boolean(v));
+    return list.length ? list.join(' · ') : undefined;
+  }
+  const text = cleanText(value);
+  if (!text) return undefined;
+  const parts = text
+    .split(/(?=\b\d+\.\s)/)
+    .map((p) => p.replace(/^\d+\.\s*/, '').trim())
+    .filter(Boolean);
+  const out: string[] = [];
+  parts.forEach((p, i) => {
+    if (i === parts.length - 1) {
+      const m = p.match(
+        /^(.*?)\s*((?:[A-Z][a-z]+ )?[A-Z][a-z]+) \(hidden ability\)$/,
+      );
+      if (m) {
+        if (m[1]) out.push(m[1]);
+        out.push(`${m[2]} (hidden)`);
+        return;
+      }
+    }
+    out.push(p);
+  });
+  return out.join(' · ');
+}
+
 /** Read the custom Pokémon fields off a result's raw data. */
 function pokemonFields(result: Result): PokemonFields {
   const raw = result.raw as Record<string, unknown>;
@@ -224,7 +270,7 @@ function pokemonFields(result: Result): PokemonFields {
     species: cleanText(raw.pokemon_species),
     height: cleanText(raw.pokemon_height),
     weight: cleanText(raw.pokemon_weight),
-    abilities: cleanText(raw.pokemon_abilities),
+    abilities: parseAbilities(raw.pokemon_abilities),
   };
 }
 
@@ -364,6 +410,85 @@ function PokemonDetail({
   );
 }
 
+/**
+ * Bonus — Passage Retrieval API explorer.
+ * For the current query, fetches the passages the Passage Retrieval model
+ * ranks highest (the same retrieval layer that grounds generated answers)
+ * and shows them with their source document and relevance score.
+ */
+function PassagesPanel({query}: {query: string}) {
+  const [passages, setPassages] = useState<Passage[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPassages(null);
+    setError(null);
+  }, [query]);
+
+  if (!query) return null;
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setPassages(await retrievePassages(query));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Passage Retrieval failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <section className="passages">
+      <div className="passages-head">
+        <h2>Passage Retrieval</h2>
+        <button type="button" onClick={load} disabled={loading}>
+          {loading ? 'Retrieving…' : 'Retrieve passages for this query'}
+        </button>
+      </div>
+      <p className="passages-sub">
+        The ranked text passages the Passage Retrieval API returns for “
+        {query}”, the grounding layer behind generative answers.
+      </p>
+      {error && <p className="passages-error">{error}</p>}
+      {passages && passages.length === 0 && (
+        <p className="passages-error">No passages returned for this query.</p>
+      )}
+      {passages && passages.length > 0 && (
+        <ol className="passage-list">
+          {passages.map((p, i) => (
+            <li key={i} className="passage">
+              <p className="passage-text">{cleanText(p.text) ?? p.text}</p>
+              <p className="passage-meta">
+                {p.title && (
+                  <>
+                    Source:{' '}
+                    {p.clickableUri ? (
+                      <a href={p.clickableUri} target="_blank" rel="noreferrer">
+                        {cleanName(p.title)}
+                      </a>
+                    ) : (
+                      cleanName(p.title)
+                    )}
+                  </>
+                )}
+                {p.relevanceScore !== undefined && (
+                  <span className="passage-score">
+                    {' '}
+                    · relevance {(p.relevanceScore * 100).toFixed(0)}%
+                  </span>
+                )}
+              </p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
 export default function App() {
   const summary = useControllerState(querySummary);
   const results = useControllerState(resultList);
@@ -400,6 +525,7 @@ export default function App() {
 
         <section className="results">
           <GeneratedAnswerPanel />
+          <PassagesPanel query={summary.query} />
           <p className="summary">
             {summary.hasResults
               ? `${summary.total.toLocaleString()} result${summary.total === 1 ? '' : 's'}` +

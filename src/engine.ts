@@ -27,6 +27,13 @@ export const engine = buildSearchEngine({
   },
 });
 
+export const coveoConfig = {
+  organizationId: organizationId || '',
+  accessToken: accessToken || '',
+  searchHub,
+  pipeline: pipeline ?? 'Pokemon',
+};
+
 // Controllers are created once, outside React, and subscribed to in components.
 export const searchBox = buildSearchBox(engine, {
   options: {numberOfSuggestions: 5},
