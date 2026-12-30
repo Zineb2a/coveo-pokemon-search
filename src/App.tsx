@@ -93,7 +93,7 @@ function FacetPanel({title, facet}: {title: string; facet: Facet}) {
       </header>
       <ul>
         {state.values.map((v) => (
-          <li key={v.value}>
+          <li key={v.value} className={v.state === 'selected' ? 'selected' : ''}>
             <label>
               <input
                 type="checkbox"
@@ -493,7 +493,13 @@ export default function App() {
   const summary = useControllerState(querySummary);
   const results = useControllerState(resultList);
   const pagerState = useControllerState(pager);
+  const typeState = useControllerState(typeFacet);
+  const generationState = useControllerState(generationFacet);
   const [selected, setSelected] = useState<Result | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilters =
+    typeState.values.filter((v) => v.state === 'selected').length +
+    generationState.values.filter((v) => v.state === 'selected').length;
 
   useEffect(() => {
     if (isConfigured) engine.executeFirstSearch();
@@ -518,7 +524,16 @@ export default function App() {
         <PokemonDetail result={selected} onBack={() => setSelected(null)} />
       ) : (
       <div className="layout">
-        <aside>
+        <aside className={filtersOpen ? 'filters open' : 'filters'}>
+          <button
+            type="button"
+            className="filters-toggle"
+            onClick={() => setFiltersOpen((o) => !o)}
+            aria-expanded={filtersOpen}
+          >
+            Filters{activeFilters > 0 ? ` (${activeFilters})` : ''}
+            <span aria-hidden="true">{filtersOpen ? '▴' : '▾'}</span>
+          </button>
           <FacetPanel title="Type" facet={typeFacet} />
           <FacetPanel title="Generation" facet={generationFacet} />
         </aside>

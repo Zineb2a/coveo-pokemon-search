@@ -35,7 +35,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 64px; }
   border: 1px solid #f2d492; border-radius: 12px; color: #7a5a12; font-size: 0.92rem;
 }
 .layout { display: grid; grid-template-columns: 240px 1fr; gap: 28px; align-items: start; }
-@media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+.filters-toggle { display: none; }
 .facet { background: #fff; border: 1px solid #e6e8f0; border-radius: 16px; padding: 16px; margin-bottom: 16px; }
 .facet header { display: flex; justify-content: space-between; align-items: center; }
 .facet h2 { font-size: 0.95rem; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 0.06em; }
@@ -109,3 +109,22 @@ main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 64px; }
 .spec dd { margin: 0; font-weight: 600; font-size: 0.95rem; }
 .source-link { display: inline-block; margin-top: 22px; color: #4f46e5; font-weight: 600; text-decoration: none; }
 .source-link:hover { text-decoration: underline; }
+
+/* Mobile layout: filters collapse behind a toggle bar, values become chips,
+   cards go two-per-row. Kept last so it overrides the base rules above. */
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; gap: 16px; }
+  main { padding: 20px 12px 48px; }
+  .hero h1 { font-size: 1.8rem; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+  .filters-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; background: #fff; border: 1px solid #e6e8f0; border-radius: 12px; padding: 12px 16px; font-weight: 700; font-size: 0.95rem; cursor: pointer; margin-bottom: 12px; }
+  .filters .facet { display: none; }
+  .filters.open .facet { display: block; }
+  .facet ul { display: flex; flex-wrap: wrap; gap: 8px; }
+  .facet li { flex: 0 0 auto; }
+  .facet label { border: 1px solid #d9dce8; border-radius: 999px; padding: 6px 12px; background: #f6f7fb; }
+  .facet label input { display: none; }
+  .facet .count { margin-left: 6px; }
+  .facet li.selected label { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+  .facet li.selected .count { color: #c7d2fe; }
+}
