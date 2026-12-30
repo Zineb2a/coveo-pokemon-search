@@ -1,18 +1,30 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import ReactMarkdown from 'react-markdown';
-import type {Facet, Result} from '@coveo/headless';
 import {
+  buildFieldSortCriterion,
+  buildRelevanceSortCriterion,
+  SortOrder,
+  type Facet,
+  type NumericFacet,
+  type Result,
+} from '@coveo/headless';
+import {
+  didYouMean,
   engine,
   generatedAnswer,
   generationFacet,
+  HAS_STAT_FIELDS,
   isConfigured,
   pager,
   querySummary,
   resultList,
   searchBox,
+  sort,
+  totalFacet,
   typeFacet,
 } from './engine';
 import {retrievePassages, type Passage} from './passages';
+import {fetchPokemonByName, fetchSimilar} from './pokemonApi';
 
 /** Strip the pokemondb.net page-title suffixes for display. */
 function cleanName(title: string): string {
@@ -110,6 +122,153 @@ function FacetPanel({title, facet}: {title: string; facet: Facet}) {
   );
 }
 
+function NumericFacetPanel({title, facet}: {title: string; facet: NumericFacet}) {
+  const state = useControllerState(facet);
+  if (state.values.length === 0) return null;
+  return (
+    <section className="facet">
+      <header>
+        <h2>{title}</h2>
+        {state.hasActiveValues && (
+          <button type="button" onClick={() => facet.deselectAll()}>
+            Clear
+          </button>
+        )}
+      </header>
+      <ul>
+        {state.values.map((v) => (
+          <li
+            key={`${v.start}-${v.end}`}
+            className={v.state === 'selected' ? 'selected' : ''}
+          >
+            <label>
+              <input
+                type="checkbox"
+                checked={v.state === 'selected'}
+                onChange={() => facet.toggleSelect(v)}
+              />
+              <span>
+                {Math.round(v.start)} – {Math.round(v.end)}
+              </span>
+              <span className="count">{v.numberOfResults.toLocaleString()}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const SORT_OPTIONS = [
+  {id: 'relevance', label: 'Relevance'},
+  {id: 'number', label: 'Pokédex №'},
+  ...(HAS_STAT_FIELDS
+    ? [
+        {id: 'total', label: 'Total stats (high first)'},
+        {id: 'attack', label: 'Attack (high first)'},
+        {id: 'speed', label: 'Speed (high first)'},
+        {id: 'hp', label: 'HP (high first)'},
+      ]
+    : []),
+] as const;
+
+function SortBar() {
+  const [current, setCurrent] = useState<string>('relevance');
+  const apply = (id: string) => {
+    setCurrent(id);
+    if (id === 'relevance') {
+      sort.sortBy(buildRelevanceSortCriterion());
+    } else if (id === 'number') {
+      sort.sortBy(buildFieldSortCriterion('pokemon_number', SortOrder.Ascending));
+    } else {
+      const field = {total: 'pokemon_total', attack: 'pokemon_attack', speed: 'pokemon_speed', hp: 'pokemon_hp'}[id];
+      if (field) sort.sortBy(buildFieldSortCriterion(field, SortOrder.Descending));
+    }
+  };
+  return (
+    <label className="sortbar">
+      Sort by
+      <select value={current} onChange={(e) => apply(e.target.value)}>
+        {SORT_OPTIONS.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function DidYouMeanLine() {
+  const state = useControllerState(didYouMean);
+  const corrected = state.queryCorrection?.correctedQuery;
+  if (!corrected || corrected === state.originalQuery) return null;
+  return (
+    <p className="dym">
+      Did you mean{' '}
+      <button type="button" onClick={() => didYouMean.applyCorrection()}>
+        {corrected}
+      </button>
+      ?
+    </p>
+  );
+}
+
+function StatsBars({
+  fields,
+  other,
+}: {
+  fields: PokemonFields;
+  other?: PokemonFields;
+}) {
+  const rows = STAT_DEFS.map((d) => ({
+    ...d,
+    value: fields.stats[d.key],
+    otherValue: other?.stats[d.key],
+  })).filter((r) => r.value !== undefined);
+  if (rows.length === 0 && fields.total === undefined) return null;
+  return (
+    <div className={other ? 'stats with-other' : 'stats'}>
+      {rows.map((r) => (
+        <div key={r.key} className="stat-row">
+          <span className="stat-label">{r.label}</span>
+          <span className="stat-bar">
+            <span
+              className={
+                'stat-fill' +
+                (other && r.otherValue !== undefined && r.value! > r.otherValue
+                  ? ' better'
+                  : '')
+              }
+              style={{width: `${Math.min(100, (r.value! / 255) * 100)}%`}}
+            />
+          </span>
+          <span className="stat-value">{r.value}</span>
+          {other && <span className="stat-value other">{r.otherValue ?? '—'}</span>}
+        </div>
+      ))}
+      {fields.total !== undefined && (
+        <div className="stat-row total">
+          <span className="stat-label">Total</span>
+          <span className="stat-bar">
+            <span
+              className={
+                'stat-fill' +
+                (other && other.total !== undefined && fields.total > other.total
+                  ? ' better'
+                  : '')
+              }
+              style={{width: `${Math.min(100, (fields.total / 780) * 100)}%`}}
+            />
+          </span>
+          <span className="stat-value">{fields.total}</span>
+          {other && <span className="stat-value other">{other.total ?? '—'}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * RGA answers arrive as one long markdown string with inline section
  * headers (**Base Stats:** - HP: 30 - Attack: 56 ...). Break the sections
@@ -166,6 +325,16 @@ function GeneratedAnswerPanel() {
   );
 }
 
+const STAT_DEFS = [
+  {key: 'hp', label: 'HP', field: 'pokemon_hp'},
+  {key: 'attack', label: 'Attack', field: 'pokemon_attack'},
+  {key: 'defense', label: 'Defense', field: 'pokemon_defense'},
+  {key: 'spAttack', label: 'Sp. Atk', field: 'pokemon_sp_attack'},
+  {key: 'spDefense', label: 'Sp. Def', field: 'pokemon_sp_defense'},
+  {key: 'speed', label: 'Speed', field: 'pokemon_speed'},
+] as const;
+type StatKey = (typeof STAT_DEFS)[number]['key'];
+
 interface PokemonFields {
   name: string;
   types: string[];
@@ -178,6 +347,9 @@ interface PokemonFields {
   height?: string;
   weight?: string;
   abilities?: string;
+  stats: Partial<Record<StatKey, number>>;
+  total?: number;
+  evolutionChain: string[];
 }
 
 /** First `count` sentences of a text, for the compact card excerpt. */
@@ -271,6 +443,18 @@ function pokemonFields(result: Result): PokemonFields {
     height: cleanText(raw.pokemon_height),
     weight: cleanText(raw.pokemon_weight),
     abilities: parseAbilities(raw.pokemon_abilities),
+    stats: Object.fromEntries(
+      STAT_DEFS.map((d) => [
+        d.key,
+        typeof raw[d.field] === 'number' ? (raw[d.field] as number) : undefined,
+      ]).filter(([, v]) => v !== undefined),
+    ) as Partial<Record<StatKey, number>>,
+    total: typeof raw.pokemon_total === 'number' ? raw.pokemon_total : undefined,
+    evolutionChain: Array.isArray(raw.pokemon_evolution_chain)
+      ? (raw.pokemon_evolution_chain as unknown[]).map(String)
+      : typeof raw.pokemon_evolution_chain === 'string'
+        ? raw.pokemon_evolution_chain.split(';').map((s) => s.trim()).filter(Boolean)
+        : [],
   };
 }
 
@@ -294,11 +478,15 @@ function TypeBadges({types, generation}: {types: string[]; generation?: string})
 function PokemonCard({
   result,
   onSelect,
+  inCompare,
+  onToggleCompare,
 }: {
   result: Result;
   onSelect: (result: Result) => void;
+  inCompare?: boolean;
+  onToggleCompare?: (result: Result) => void;
 }) {
-  const {name, types, generation, image, number, description, descriptionMore} =
+  const {name, types, generation, image, number, description, descriptionMore, total} =
     pokemonFields(result);
   const fullText = [description, descriptionMore].filter(Boolean).join(' ');
   const cardText = fullText ? firstSentences(fullText, 2) : '';
@@ -324,6 +512,21 @@ function PokemonCard({
             <p className="excerpt">{firstSentences(result.excerpt, 2)}</p>
           )
         )}
+        <div className="card-foot">
+          {total !== undefined && <span className="card-total">Total {total}</span>}
+          {onToggleCompare && (
+            <button
+              type="button"
+              className={inCompare ? 'compare-btn active' : 'compare-btn'}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleCompare(result);
+              }}
+            >
+              {inCompare ? '✓ In compare' : '+ Compare'}
+            </button>
+          )}
+        </div>
       </div>
     </article>
   );
@@ -332,10 +535,17 @@ function PokemonCard({
 function PokemonDetail({
   result,
   onBack,
+  onNavigate,
+  inCompare,
+  onToggleCompare,
 }: {
   result: Result;
   onBack: () => void;
+  onNavigate: (result: Result) => void;
+  inCompare?: boolean;
+  onToggleCompare?: (result: Result) => void;
 }) {
+  const fields = pokemonFields(result);
   const {
     name,
     types,
@@ -348,7 +558,29 @@ function PokemonDetail({
     height,
     weight,
     abilities,
-  } = pokemonFields(result);
+    evolutionChain,
+    total,
+  } = fields;
+  const [similar, setSimilar] = useState<Result[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSimilar([]);
+    fetchSimilar(types, [name, ...evolutionChain], total)
+      .then((r) => {
+        if (!cancelled) setSimilar(r);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name]);
+
+  const goToName = async (target: string) => {
+    const found = await fetchPokemonByName(target).catch(() => null);
+    if (found) onNavigate(found);
+  };
   const specs: Array<[string, string]> = [
     ...(number !== undefined
       ? [['National №', `#${String(number).padStart(4, '0')}`] as [string, string]]
@@ -396,16 +628,119 @@ function PokemonDetail({
               </dl>
             </>
           )}
-          <a
-            className="source-link"
-            href={result.clickUri || result.uri}
-            target="_blank"
-            rel="noreferrer"
-          >
-            View on Pokémon Database
-          </a>
+          {(fields.total !== undefined || Object.keys(fields.stats).length > 0) && (
+            <>
+              <h3 className="specs-title">Base stats</h3>
+              <StatsBars fields={fields} />
+            </>
+          )}
+          {evolutionChain.length > 1 && (
+            <>
+              <h3 className="specs-title">Evolution</h3>
+              <div className="evo-chain">
+                {evolutionChain.map((n, i) => (
+                  <span key={n} className="evo-step">
+                    {i > 0 && <span className="evo-arrow">→</span>}
+                    <button
+                      type="button"
+                      className={n === name ? 'evo-chip current' : 'evo-chip'}
+                      onClick={() => n !== name && goToName(n)}
+                    >
+                      {n}
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+          <div className="detail-actions">
+            {onToggleCompare && (
+              <button
+                type="button"
+                className={inCompare ? 'compare-btn active big' : 'compare-btn big'}
+                onClick={() => onToggleCompare(result)}
+              >
+                {inCompare ? '✓ In compare list' : '+ Add to compare'}
+              </button>
+            )}
+            <a
+              className="source-link"
+              href={result.clickUri || result.uri}
+              target="_blank"
+              rel="noreferrer"
+            >
+              View on Pokémon Database
+            </a>
+          </div>
         </div>
       </div>
+      {similar.length > 0 && (
+        <>
+          <h3 className="specs-title similar-title">Similar Pokémon</h3>
+          <p className="similar-note">
+            Same type, closest total stats, evolution family excluded.
+          </p>
+          <div className="grid similar-grid">
+            {similar.map((r) => (
+              <PokemonCard key={r.uniqueId} result={r} onSelect={onNavigate} />
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function CompareView({
+  pair,
+  onBack,
+  onSelect,
+}: {
+  pair: [Result, Result];
+  onBack: () => void;
+  onSelect: (result: Result) => void;
+}) {
+  const [a, b] = pair.map(pokemonFields);
+  const wins = (x: PokemonFields, y: PokemonFields) =>
+    STAT_DEFS.filter((d) => {
+      const xv = x.stats[d.key];
+      const yv = y.stats[d.key];
+      return xv !== undefined && yv !== undefined && xv > yv;
+    }).length +
+    (x.total !== undefined && y.total !== undefined && x.total > y.total ? 1 : 0);
+  const aWins = wins(a, b);
+  const bWins = wins(b, a);
+  return (
+    <section className="detail">
+      <button type="button" className="back" onClick={onBack}>
+        ← Back to results
+      </button>
+      <div className="compare-head">
+        {[a, b].map((f) => (
+          <button
+            key={f.name}
+            type="button"
+            className="compare-side"
+            onClick={() => onSelect(pair[f === a ? 0 : 1])}
+          >
+            {f.image && <img src={f.image} alt={f.name} />}
+            <span className="compare-name">{f.name}</span>
+            <TypeBadges types={f.types} generation={f.generation} />
+          </button>
+        ))}
+      </div>
+      <p className="compare-verdict">
+        {aWins === bWins
+          ? 'Perfectly tied across the compared stats.'
+          : `${aWins > bWins ? a.name : b.name} comes out ahead on ${Math.max(aWins, bWins)} of ${STAT_DEFS.length + 1} stats.`}
+      </p>
+      <div className="compare-stats">
+        <StatsBars fields={a} other={b} />
+      </div>
+      <p className="similar-note">
+        Left column: {a.name}. Right column: {b.name}. Green bars mark the
+        higher value in each row.
+      </p>
     </section>
   );
 }
@@ -506,7 +841,19 @@ export default function App() {
   const typeState = useControllerState(typeFacet);
   const generationState = useControllerState(generationFacet);
   const [selected, setSelected] = useState<Result | null>(null);
+  const [compare, setCompare] = useState<Result[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+
+  const toggleCompare = (r: Result) => {
+    setCompare((prev) => {
+      if (prev.some((p) => p.uniqueId === r.uniqueId)) {
+        return prev.filter((p) => p.uniqueId !== r.uniqueId);
+      }
+      return [...prev.slice(-1), r];
+    });
+  };
+  const inCompare = (r: Result) => compare.some((p) => p.uniqueId === r.uniqueId);
   const activeFilters =
     typeState.values.filter((v) => v.state === 'selected').length +
     generationState.values.filter((v) => v.state === 'selected').length;
@@ -514,6 +861,36 @@ export default function App() {
   useEffect(() => {
     if (isConfigured) engine.executeFirstSearch();
   }, []);
+
+  // Smart auto-filter: when the query names a type ("which pokemon
+  // control fire") or a generation, select that facet value once for that
+  // query. Keyword ranking alone cannot do this: the word "fire" appears
+  // in almost every page's text (moves, type charts), so unrelated
+  // Pokemon outrank actual Fire types. The selection stays visible and
+  // removable, and is never re-applied if the user clears it.
+  const autoFilteredFor = useRef('');
+  useEffect(() => {
+    const q = summary.query;
+    if (!q || autoFilteredFor.current === q) return;
+    if (typeState.values.length === 0 && generationState.values.length === 0) return;
+    autoFilteredFor.current = q;
+    const lower = q.toLowerCase();
+    if (!typeState.values.some((v) => v.state === 'selected')) {
+      const hit = typeState.values.find((v) =>
+        new RegExp(`\\b${v.value.toLowerCase()}s?\\b`).test(lower),
+      );
+      if (hit) typeFacet.toggleSelect(hit);
+    }
+    if (!generationState.values.some((v) => v.state === 'selected')) {
+      const m = lower.match(/\b(?:generation|gen)\s+([1-9])\b/);
+      if (m) {
+        const hit = generationState.values.find(
+          (v) => v.value === `Generation ${m[1]}`,
+        );
+        if (hit) generationFacet.toggleSelect(hit);
+      }
+    }
+  }, [summary.query, typeState.values, generationState.values]);
 
   return (
     <main>
@@ -530,8 +907,23 @@ export default function App() {
         )}
       </header>
 
-      {selected ? (
-        <PokemonDetail result={selected} onBack={() => setSelected(null)} />
+      {compareOpen && compare.length === 2 ? (
+        <CompareView
+          pair={[compare[0], compare[1]]}
+          onBack={() => setCompareOpen(false)}
+          onSelect={(r) => {
+            setCompareOpen(false);
+            setSelected(r);
+          }}
+        />
+      ) : selected ? (
+        <PokemonDetail
+          result={selected}
+          onBack={() => setSelected(null)}
+          onNavigate={setSelected}
+          inCompare={inCompare(selected)}
+          onToggleCompare={toggleCompare}
+        />
       ) : (
       <div className="layout">
         <aside className={filtersOpen ? 'filters open' : 'filters'}>
@@ -546,11 +938,36 @@ export default function App() {
           </button>
           <FacetPanel title="Type" facet={typeFacet} />
           <FacetPanel title="Generation" facet={generationFacet} />
+          {totalFacet && <NumericFacetPanel title="Total stats" facet={totalFacet} />}
         </aside>
 
         <section className="results">
           <GeneratedAnswerPanel />
           <PassagesPanel query={summary.query} />
+          <DidYouMeanLine />
+          <div className="results-bar">
+            <SortBar />
+            {compare.length > 0 && (
+              <div className="compare-bar">
+                <span>
+                  Compare: {compare.map((c) => pokemonFields(c).name).join(' vs ')}
+                  {compare.length === 1 ? ' — pick one more' : ''}
+                </span>
+                {compare.length === 2 && (
+                  <button type="button" onClick={() => setCompareOpen(true)}>
+                    View comparison
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="compare-clear"
+                  onClick={() => setCompare([])}
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+          </div>
           <p className="summary">
             {summary.hasResults
               ? `${summary.total.toLocaleString()} result${summary.total === 1 ? '' : 's'}` +
@@ -561,7 +978,13 @@ export default function App() {
           </p>
           <div className="grid">
             {results.results.map((r) => (
-              <PokemonCard key={r.uniqueId} result={r} onSelect={setSelected} />
+              <PokemonCard
+                key={r.uniqueId}
+                result={r}
+                onSelect={setSelected}
+                inCompare={inCompare(r)}
+                onToggleCompare={toggleCompare}
+              />
             ))}
           </div>
           {pagerState.maxPage > 1 && (

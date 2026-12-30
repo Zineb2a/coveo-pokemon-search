@@ -110,6 +110,52 @@ main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 64px; }
 .source-link { display: inline-block; margin-top: 22px; color: #4f46e5; font-weight: 600; text-decoration: none; }
 .source-link:hover { text-decoration: underline; }
 
+.dym { color: #5b6070; margin: 0 0 12px; }
+.dym button { background: none; border: 0; padding: 0; color: #4f46e5; font-weight: 700; font-size: 1rem; cursor: pointer; }
+.dym button:hover { text-decoration: underline; }
+.results-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.sortbar { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; color: #5b6070; font-weight: 600; }
+.sortbar select { padding: 8px 12px; border-radius: 999px; border: 1px solid #d7dae3; background: #fff; font-size: 0.9rem; cursor: pointer; }
+.compare-bar { display: flex; align-items: center; gap: 10px; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 999px; padding: 6px 8px 6px 16px; font-size: 0.9rem; font-weight: 600; color: #312e81; }
+.compare-bar button { background: #4f46e5; color: #fff; border: 0; border-radius: 999px; padding: 7px 14px; font-weight: 600; cursor: pointer; }
+.compare-bar .compare-clear { background: none; color: #4f46e5; }
+.card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; gap: 8px; }
+.card-total { font-size: 0.82rem; font-weight: 700; color: #454a5e; background: #eef2ff; border-radius: 999px; padding: 3px 10px; }
+.compare-btn { background: #fff; border: 1px solid #c7d2fe; color: #4338ca; border-radius: 999px; padding: 5px 12px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+.compare-btn:hover { background: #eef2ff; }
+.compare-btn.active { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+.compare-btn.big { padding: 9px 18px; font-size: 0.92rem; }
+.stats { display: grid; gap: 7px; max-width: 560px; }
+.stat-row { display: grid; grid-template-columns: 74px 1fr 44px; align-items: center; gap: 10px; font-size: 0.9rem; }
+.stats.with-other .stat-row { grid-template-columns: 74px 1fr 44px 44px; }
+.stat-label { color: #5b6070; font-weight: 600; }
+.stat-bar { background: #eceef5; border-radius: 999px; height: 10px; overflow: hidden; }
+.stat-fill { display: block; height: 100%; background: #818cf8; border-radius: 999px; }
+.stat-fill.better { background: #16a34a; }
+.stat-value { font-weight: 700; text-align: right; }
+.stat-value.other { color: #8a8fa3; }
+.stat-row.total { border-top: 1px solid #e6e8f0; padding-top: 7px; margin-top: 2px; }
+.stat-row.total .stat-fill { background: #4f46e5; }
+.stat-row.total .stat-fill.better { background: #16a34a; }
+.evo-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.evo-step { display: inline-flex; align-items: center; gap: 4px; }
+.evo-arrow { color: #9aa0b4; font-weight: 700; }
+.evo-chip { background: #f6f7fb; border: 1px solid #d9dce8; border-radius: 999px; padding: 7px 14px; font-weight: 600; cursor: pointer; }
+.evo-chip:hover { background: #eef2ff; }
+.evo-chip.current { background: #4f46e5; border-color: #4f46e5; color: #fff; cursor: default; }
+.detail-actions { display: flex; align-items: center; gap: 18px; margin-top: 22px; flex-wrap: wrap; }
+.detail-actions .source-link { margin-top: 0; }
+.similar-title { margin-top: 28px; }
+.similar-note { color: #6b7280; font-size: 0.9rem; margin: 0 0 12px; }
+.similar-grid { margin-bottom: 8px; }
+.compare-head { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 8px; }
+.compare-side { background: #fff; border: 1px solid #e6e8f0; border-radius: 18px; padding: 18px; display: grid; justify-items: center; gap: 8px; cursor: pointer; }
+.compare-side img { height: 170px; object-fit: contain; }
+.compare-name { font-size: 1.3rem; font-weight: 700; }
+.compare-verdict { text-align: center; font-weight: 700; color: #312e81; background: #eef2ff; border-radius: 12px; padding: 12px 16px; }
+.compare-stats { background: #fff; border: 1px solid #e6e8f0; border-radius: 18px; padding: 20px 22px; }
+.compare-stats .stats { max-width: none; }
+
 /* Mobile layout: filters collapse behind a toggle bar, values become chips,
    cards go two-per-row. Kept last so it overrides the base rules above. */
 @media (max-width: 760px) {
