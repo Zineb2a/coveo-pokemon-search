@@ -1,7 +1,8 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import ReactMarkdown from 'react-markdown';
 import {
   buildFieldSortCriterion,
+  buildInteractiveResult,
   buildRelevanceSortCriterion,
   SortOrder,
   type Facet,
@@ -480,20 +481,36 @@ function PokemonCard({
   onSelect,
   inCompare,
   onToggleCompare,
+  logClicks,
 }: {
   result: Result;
   onSelect: (result: Result) => void;
   inCompare?: boolean;
   onToggleCompare?: (result: Result) => void;
+  logClicks?: boolean;
 }) {
   const {name, types, generation, image, number, description, descriptionMore, total} =
     pokemonFields(result);
   const fullText = [description, descriptionMore].filter(Boolean).join(' ');
   const cardText = fullText ? firstSentences(fullText, 2) : '';
+  // Custom-rendered results must log their own click analytics through
+  // InteractiveResult; without it no click events reach Coveo and the ML
+  // models (Query Suggestions included) see searches with zero clicks.
+  const interactive = useMemo(
+    () =>
+      logClicks
+        ? buildInteractiveResult(engine, {options: {result}})
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [result.uniqueId, logClicks],
+  );
   return (
     <article
       className="card clickable"
-      onClick={() => onSelect(result)}
+      onClick={() => {
+        interactive?.select();
+        onSelect(result);
+      }}
       title={`View details for ${name}`}
     >
       {image && <img src={image} alt={name} loading="lazy" />}
@@ -984,6 +1001,7 @@ export default function App() {
                 onSelect={setSelected}
                 inCompare={inCompare(r)}
                 onToggleCompare={toggleCompare}
+                logClicks
               />
             ))}
           </div>
