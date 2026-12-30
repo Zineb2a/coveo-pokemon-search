@@ -417,11 +417,13 @@ function PokemonDetail({
  * and shows them with their source document and relevance score.
  */
 function PassagesPanel({query}: {query: string}) {
+  const [expanded, setExpanded] = useState(false);
   const [passages, setPassages] = useState<Passage[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setExpanded(false);
     setPassages(null);
     setError(null);
   }, [query]);
@@ -440,23 +442,31 @@ function PassagesPanel({query}: {query: string}) {
     }
   };
 
+  const toggle = () => {
+    const next = !expanded;
+    setExpanded(next);
+    if (next && passages === null && !loading) void load();
+  };
+
   return (
     <section className="passages">
       <div className="passages-head">
         <h2>Passage Retrieval</h2>
-        <button type="button" onClick={load} disabled={loading}>
-          {loading ? 'Retrieving…' : 'Retrieve passages for this query'}
+        <button type="button" onClick={toggle} disabled={loading}>
+          {loading ? 'Retrieving…' : expanded ? 'Hide passages' : 'Show passages'}
         </button>
       </div>
-      <p className="passages-sub">
-        The ranked text passages the Passage Retrieval API returns for “
-        {query}”, the grounding layer behind generative answers.
-      </p>
-      {error && <p className="passages-error">{error}</p>}
-      {passages && passages.length === 0 && (
+      {expanded && (
+        <p className="passages-sub">
+          The ranked text passages the Passage Retrieval API returns for “
+          {query}”, the grounding layer behind generative answers.
+        </p>
+      )}
+      {expanded && error && <p className="passages-error">{error}</p>}
+      {expanded && passages && passages.length === 0 && (
         <p className="passages-error">No passages returned for this query.</p>
       )}
-      {passages && passages.length > 0 && (
+      {expanded && passages && passages.length > 0 && (
         <ol className="passage-list">
           {passages.map((p, i) => (
             <li key={i} className="passage">
