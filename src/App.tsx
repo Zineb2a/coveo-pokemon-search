@@ -150,6 +150,7 @@ interface PokemonFields {
   image?: string;
   number?: number;
   description?: string;
+  descriptionMore?: string;
 }
 
 /** Read the custom Pokémon fields off a result's raw data. */
@@ -174,6 +175,7 @@ function pokemonFields(result: Result): PokemonFields {
     image: raw.pokemon_image as string | undefined,
     number: raw.pokemon_number as number | undefined,
     description: raw.pokemon_description as string | undefined,
+    descriptionMore: raw.pokemon_description_more as string | undefined,
   };
 }
 
@@ -201,7 +203,9 @@ function PokemonCard({
   result: Result;
   onSelect: (result: Result) => void;
 }) {
-  const {name, types, generation, image, number, description} = pokemonFields(result);
+  const {name, types, generation, image, number, description, descriptionMore} =
+    pokemonFields(result);
+  const cardText = [description, descriptionMore].filter(Boolean).join(' ');
   return (
     <article
       className="card clickable"
@@ -217,8 +221,8 @@ function PokemonCard({
           )}
         </h3>
         <TypeBadges types={types} generation={generation} />
-        {description ? (
-          <p className="excerpt">{description}</p>
+        {cardText ? (
+          <p className="excerpt">{cardText}</p>
         ) : (
           result.excerpt && <p className="excerpt">{result.excerpt}</p>
         )}
@@ -234,7 +238,8 @@ function PokemonDetail({
   result: Result;
   onBack: () => void;
 }) {
-  const {name, types, generation, image, number, description} = pokemonFields(result);
+  const {name, types, generation, image, number, description, descriptionMore} =
+    pokemonFields(result);
   return (
     <section className="detail">
       <button type="button" className="back" onClick={onBack}>
@@ -251,10 +256,13 @@ function PokemonDetail({
           </h2>
           <TypeBadges types={types} generation={generation} />
           {description ? (
-          <p className="excerpt">{description}</p>
-        ) : (
-          result.excerpt && <p className="excerpt">{result.excerpt}</p>
-        )}
+            <>
+              <p className="excerpt">{description}</p>
+              {descriptionMore && <p className="excerpt">{descriptionMore}</p>}
+            </>
+          ) : (
+            result.excerpt && <p className="excerpt">{result.excerpt}</p>
+          )}
           <a
             className="source-link"
             href={result.clickUri || result.uri}

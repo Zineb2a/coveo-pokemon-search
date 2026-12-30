@@ -40,6 +40,7 @@ export const resultList = buildResultList(engine, {
       'pokemon_image',
       'pokemon_number',
       'pokemon_description',
+      'pokemon_description_more',
     ],
   },
 });
