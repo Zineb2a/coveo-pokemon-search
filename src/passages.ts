@@ -53,12 +53,16 @@ export function cleanPassageText(text: string): string {
  */
 export function readablePassage(text: string): string {
   const cleaned = cleanPassageText(text);
-  const sentences = cleaned.match(/[^.!?]+[.!?]+["'”’]?\s*/g) ?? [];
-  const prose = sentences
-    .map((s) => s.trim())
-    .filter((s) => s.split(/\s+/).length >= 4 && /[a-z]{3,}/.test(s))
-    .join(' ');
-  return prose.length >= 60 ? prose : cleaned;
+  const fragments = cleaned.split(' · ').map((f) => f.trim()).filter(Boolean);
+  const prose = fragments.filter((f) => {
+    const words = f.split(/\s+/);
+    if (words.length < 7) return false;
+    const numeric = words.filter((w) => /\d/.test(w)).length;
+    if (numeric / words.length > 0.3) return false;
+    return /[a-z]{4,}/.test(f);
+  });
+  if (prose.length === 0) return cleaned;
+  return prose.map((f) => f.replace(/[.\s]+$/, '')).join('. ') + '.';
 }
 
 export async function retrievePassages(
